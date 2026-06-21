@@ -2,7 +2,10 @@
 __pycache__/
 *.py[codz]
 *$py.class
-
+.cursor
+.idea
+.vscode
+.python-version
 # C extensions
 *.so
 
