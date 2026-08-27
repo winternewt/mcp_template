@@ -19,7 +19,8 @@ keep the structure.
   the extended tier; delete the axis entirely if your server has one surface.
 - **Boot-safe runtime auth** — the server never requires a key to start. Key-gated
   tools resolve credentials **per request / per session** (multi-user safe), via
-  an `authenticate` tool, an HTTP header, or env.
+  an `authenticate` tool, an HTTP header, or env. Session keys live in FastMCP's
+  own session state (`ctx.set_state`), not in a hand-rolled dict.
 - **Real background tasks** out of the box — `@mcp.tool(task=True)` with FastMCP's
   in-memory backend (no Redis); `FASTMCP_DOCKET_URL` switches to Redis for scale.
 - **Structured I/O** via Pydantic models + tool annotations.
@@ -32,7 +33,7 @@ keep the structure.
 
 ```bash
 uv sync
-uv run pytest                      # 14 tests, all in-memory
+uv run pytest                      # 18 tests, all in-memory
 uv run mcp-template stdio          # run over stdio
 uv run mcp-template http           # run over HTTP (default :3011)
 uv run mcp-template stdio --mode extended   # add the opt-in tools
@@ -52,6 +53,9 @@ The server **boots with no environment configured.**
 | `scale_recipe` | extended | no | `--mode extended` |
 | `order_custom_cake` | gated | yes | needs an API key (demo: `cake_*`) |
 | `delivery_status` | gated | yes | needs an API key |
+
+Gated tools are listed by default and refuse per call; `CAKE_HIDE_GATED_UNTIL_AUTH=true`
+hides them from a session until it authenticates.
 
 Plus a resource (`resource://cakes/pantry`) and a prompt (`bake_a_cake`).
 
@@ -78,9 +82,31 @@ a key **per request**, in this order:
 3. `CAKE_API_KEY` env (single-tenant / local default)
 
 If none resolve, gated tools return a friendly message (no exception). A key set
-via `authenticate` is scoped to the caller's own session, so it never leaks
-between HTTP clients. See [AGENTS.md](./AGENTS.md) for the multi-tenant caveat
-about `mcp.enable()`.
+via `authenticate` goes into FastMCP session state (`ctx.set_state`), which
+namespaces it by `ctx.session_id` — so it never leaks between HTTP clients.
+
+Two properties of that store to plan around:
+
+- Entries **expire after 24h**; the session is then asked for a key again.
+- The default backend is an in-process `MemoryStore`. A multi-process HTTP
+  deployment must share one — `FastMCP(session_state_store=...)` (e.g. Redis via
+  `py-key-value`) — or a worker will not see a key another worker stored.
+
+### Visibility vs. authorization
+
+By default the gated tools are **listed to everyone** and refuse politely per
+call, so an agent can discover them before it has a key. Set
+`CAKE_HIDE_GATED_UNTIL_AUTH=true` to hide them from a session until it
+authenticates: startup disables them by tag, and `authenticate` calls the
+session-scoped `ctx.enable_components(tags={"bakery_cloud"})`, which reveals
+them to that client only (other sessions stay in the dark). The tradeoff — and
+why it is off by default — is that an unauthenticated session cannot discover
+the tools at all, and calling one by name fails with "Unknown tool" instead of
+the friendly refusal.
+
+Note the asymmetry: `mcp.enable()`/`disable()` are **server-global** (fine at
+startup, never per user), while `ctx.enable_components()` is **session-scoped**
+and is the only one safe to drive from a client's request.
 
 ## Using with coding agents
 
@@ -101,8 +127,9 @@ args = ["run", "mcp-template", "stdio"]
 ## Configuration
 
 All `CAKE_*` env vars are optional (see `.env.example` and `settings.py`):
-`CAKE_API_KEY`, `CAKE_MODE`, `CAKE_TRANSPORT`, `CAKE_HOST`, `CAKE_PORT`,
-`CAKE_LOG_LEVEL`, `CAKE_API_KEY_HEADER`, `CAKE_OVEN_MAX_TEMP_C`.
+`CAKE_API_KEY`, `CAKE_API_KEY_HEADER`, `CAKE_HIDE_GATED_UNTIL_AUTH`,
+`CAKE_MODE`, `CAKE_TRANSPORT`, `CAKE_HOST`, `CAKE_PORT`, `CAKE_LOG_LEVEL`,
+`CAKE_OVEN_MAX_TEMP_C`.
 
 ## Deployment
 
@@ -119,7 +146,7 @@ All `CAKE_*` env vars are optional (see `.env.example` and `settings.py`):
 src/mcp_template/
   server.py        build_server(), CLI, graceful shutdown
   settings.py      pydantic-settings (CAKE_*), safe defaults
-  auth.py          per-session/per-request key resolution + authenticate tool
+  auth.py          per-request key resolution (session state) + authenticate
   models.py        Pydantic tool I/O models
   logging_setup.py stdlib logging -> stderr
   tools/

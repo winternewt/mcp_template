@@ -8,17 +8,24 @@ Design goals (multi-user safe):
 * A key is resolved PER REQUEST, never stored in a server-global mutable field.
   Resolution precedence:
     1. per-request HTTP header (``settings.api_key_header``)  -> multi-user safe
-    2. per-session store keyed by ``ctx.session_id`` (set via ``authenticate``)
+    2. FastMCP session state (written by ``authenticate``)
     3. ``CAKE_API_KEY`` env (single-tenant / local default)
-* ``authenticate`` writes ONLY into the caller's own session slot, so one HTTP
-  client can never read or clobber another client's key.
+* Session state is FastMCP's own store (``ctx.set_state`` / ``ctx.get_state``):
+  keys are automatically namespaced by ``ctx.session_id``, so one client can
+  never read or clobber another client's key. No hand-rolled session dict.
 
-Anti-pattern (documented, off by default): ``mcp.enable(tags=...)`` to "unlock"
-gated tools is SERVER-GLOBAL — it would expose tools to every connected client.
-Safe only for single-tenant stdio. See ``register_stdio_only_unlock`` below.
-(FastMCP does offer a multi-user-safe equivalent — ``ctx.enable_components(tags=...)``
-applies to the calling session only. This template still *lists* gated tools and
-enforces per call, so an agent can discover them before it has a key.)
+Two things worth knowing about that store: entries expire after 24h, after which
+gated tools ask for a key again; and the default backend is an in-process
+``MemoryStore``, so a multi-process HTTP deployment must pass a shared one —
+``FastMCP(session_state_store=...)``, e.g. Redis via ``py-key-value`` — or a
+session's key will be invisible to the worker that fields its next request.
+
+Tool VISIBILITY is a separate question from tool AUTHORIZATION. By default the
+gated tools are listed to everyone and refuse politely per call, so an agent can
+discover them before it has a key. Set ``CAKE_HIDE_GATED_UNTIL_AUTH=true`` to
+hide them from a session until it authenticates (see ``hide_gated_tools``).
+Note ``mcp.enable()``/``disable()`` are SERVER-GLOBAL — only the session-scoped
+``ctx.enable_components()`` is safe to drive from a single client's request.
 """
 
 from __future__ import annotations
@@ -36,23 +43,8 @@ log = get_logger()
 GATED_TAG = "bakery_cloud"
 GATED_TOOLS = ["order_custom_cake", "delivery_status"]
 
-
-class SessionKeyStore:
-    """Per-session API keys. The ONLY auth state — no shared/global key."""
-
-    def __init__(self) -> None:
-        self._keys: dict[str, str] = {}
-
-    @staticmethod
-    def _sid(ctx: Context | None) -> str:
-        sid = getattr(ctx, "session_id", None) if ctx else None
-        return sid or "__local__"
-
-    def set(self, ctx: Context | None, key: str) -> None:
-        self._keys[self._sid(ctx)] = key
-
-    def get(self, ctx: Context | None) -> str | None:
-        return self._keys.get(self._sid(ctx))
+# Session-state key. FastMCP prefixes it with the session id for us.
+STATE_KEY = "cake_api_key"
 
 
 def _header_key(settings: Settings) -> str | None:
@@ -66,27 +58,18 @@ def _header_key(settings: Settings) -> str | None:
     return request.headers.get(settings.api_key_header)
 
 
-def resolve_api_key(
-    ctx: Context | None, settings: Settings, store: SessionKeyStore
-) -> str | None:
-    """Resolve the API key for THIS request (see module docstring for order)."""
-    return _header_key(settings) or store.get(ctx) or settings.api_key
+async def resolve_api_key(ctx: Context, settings: Settings) -> str | None:
+    """Resolve the API key for THIS request (see module docstring for order).
+
+    Gated tools call this and return a friendly ``OpResult`` on ``None`` rather
+    than raising, so agents get an actionable message.
+    """
+    return _header_key(settings) or await ctx.get_state(STATE_KEY) or settings.api_key
 
 
 def _valid(key: str) -> bool:
     """Dummy validation. Replace with a real check against your service."""
     return bool(key) and key.startswith("cake_")
-
-
-def require_key(
-    ctx: Context | None, settings: Settings, store: SessionKeyStore
-) -> str | None:
-    """Return the resolved key, or ``None`` if the caller must authenticate.
-
-    Gated tools use this and return a friendly ``OpResult`` on ``None`` rather
-    than raising, so agents get an actionable message.
-    """
-    return resolve_api_key(ctx, settings, store)
 
 
 def unauthenticated_result(settings: Settings) -> OpResult:
@@ -100,7 +83,23 @@ def unauthenticated_result(settings: Settings) -> OpResult:
     )
 
 
-def register_auth(mcp: FastMCP, settings: Settings, store: SessionKeyStore) -> None:
+def hide_gated_tools(mcp: FastMCP) -> None:
+    """Hide the gated tools until a session authenticates (opt-in).
+
+    Disabling by tag is server-global, which is exactly what we want as the
+    *starting* state: nobody sees the gated tools. ``authenticate`` then calls
+    ``ctx.enable_components(tags={GATED_TAG})``, which is scoped to the calling
+    session only — other clients stay in the dark, and the authenticated one
+    gets a ``tools/list_changed`` notification.
+
+    Tradeoff, and the reason this is off by default: a session that has not
+    authenticated cannot discover these tools at all, and calling one by name
+    fails with "Unknown tool" instead of the friendly refusal.
+    """
+    mcp.disable(tags={GATED_TAG})
+
+
+def register_auth(mcp: FastMCP, settings: Settings) -> None:
     """Register the always-on ``authenticate`` tool (per-session scope)."""
 
     @mcp.tool(
@@ -111,7 +110,7 @@ def register_auth(mcp: FastMCP, settings: Settings, store: SessionKeyStore) -> N
             destructiveHint=False,
         )
     )
-    def authenticate(api_key: str, ctx: Context) -> AuthResult:
+    async def authenticate(api_key: str, ctx: Context) -> AuthResult:
         """Provide an API key to unlock the Bakery Cloud tools for THIS session.
 
         The key is stored only against your own session and is never shared with
@@ -122,26 +121,13 @@ def register_auth(mcp: FastMCP, settings: Settings, store: SessionKeyStore) -> N
                 authenticated=False,
                 message="Invalid key. Demo keys must start with 'cake_'.",
             )
-        store.set(ctx, api_key)
-        log.info("Session %s authenticated", SessionKeyStore._sid(ctx))
+        await ctx.set_state(STATE_KEY, api_key)
+        if settings.hide_gated_until_auth:
+            # Session-scoped: reveals the gated tools to THIS client only.
+            await ctx.enable_components(tags={GATED_TAG})
+        log.info("Session %s authenticated", ctx.session_id)
         return AuthResult(
             authenticated=True,
             unlocked_tools=GATED_TOOLS,
             message="Authenticated. Bakery Cloud tools are now usable in this session.",
         )
-
-
-def register_stdio_only_unlock(mcp: FastMCP, store: SessionKeyStore) -> None:
-    """OPTIONAL, SINGLE-TENANT ONLY: hide gated tools until authenticated.
-
-    This disables the gated tools at startup and re-enables them globally on a
-    successful ``authenticate`` (emitting ``tools/list_changed``). Because
-    ``mcp.enable`` is SERVER-GLOBAL, enabling for one client exposes the tools
-    to ALL connected clients — so this is appropriate ONLY for single-tenant
-    stdio. Do NOT use under multi-user HTTP; there, use the session-scoped
-    ``ctx.enable_components(tags={GATED_TAG})`` instead. Not wired up by default.
-    """
-    mcp.disable(tags={GATED_TAG})
-    # A real implementation would wrap `authenticate` to call
-    # `mcp.enable(tags={GATED_TAG})` after storing the key. Left as a documented
-    # pattern; the default per-call enforcement in resolve_api_key is the gate.

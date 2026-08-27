@@ -32,7 +32,8 @@ uv run fastmcp dev fastmcp.json    # MCP Inspector (interactive)
   Typer CLI + graceful shutdown live here too.
 - `src/mcp_template/settings.py` — `pydantic-settings`; all fields default, so
   the server **never** requires env at boot.
-- `src/mcp_template/auth.py` — per-session, per-request API-key resolution.
+- `src/mcp_template/auth.py` — per-request API-key resolution, backed by
+  FastMCP session state (`ctx.set_state`/`get_state`), plus `authenticate`.
 - `src/mcp_template/tools/` — tools grouped by tier (see below).
 - `src/mcp_template/models.py` — Pydantic models = typed tool I/O.
 - `tests/` — in-memory `Client(transport=build_server(...))`.
@@ -50,15 +51,21 @@ uv run fastmcp dev fastmcp.json    # MCP Inspector (interactive)
    - Why: a smaller default tool list = less context pollution for the agent.
    - Keep extended small: prefer essentials unless a tool is genuinely niche.
 2. **Auth (per session)** — controls whether key-gated tools *work*.
-   - Gated tools (`tools/bakery_cloud.py`, tag `bakery_cloud`) are always listed
-     but enforce a key **per call** via `resolve_api_key`.
-   - Key precedence: `X-Cake-Api-Key` header → per-session store (set by the
-     `authenticate` tool) → `CAKE_API_KEY` env.
+   - Gated tools (`tools/bakery_cloud.py`, tag `bakery_cloud`) are listed by
+     default but enforce a key **per call** via `await resolve_api_key(ctx, settings)`.
+   - Key precedence: `X-Cake-Api-Key` header → FastMCP session state (written by
+     the `authenticate` tool) → `CAKE_API_KEY` env.
    - No key? The tool returns a friendly `OpResult(success=False)`, never raises.
-   - **Never** store a key in server-global state, and **never** use
-     `mcp.enable()`/`disable()` to gate per-user on multi-tenant HTTP — it is
-     server-global and would leak tools across clients. (A documented
-     single-tenant stdio-only variant lives in `auth.py`.)
+   - **Never** store a key in server-global state. `ctx.set_state` is the store:
+     FastMCP namespaces it by `ctx.session_id`, entries expire after 24h, and a
+     multi-process HTTP deployment needs a shared `session_state_store=`.
+   - Visibility is a *separate* axis from authorization, and the two enable APIs
+     are not interchangeable: `mcp.enable()`/`disable()` are **server-global**
+     (startup only — using them per user would leak tools across clients), while
+     `ctx.enable_components()` is **session-scoped**. `CAKE_HIDE_GATED_UNTIL_AUTH=true`
+     combines them: disable by tag at startup, reveal per session in
+     `authenticate`. Off by default — hidden tools can't be discovered, and a
+     call by name gets "Unknown tool" instead of the friendly refusal.
 
 ## How to add a tool
 
@@ -68,9 +75,10 @@ uv run fastmcp dev fastmcp.json    # MCP Inspector (interactive)
    docstring (becomes the description), and `ToolAnnotations`
    (`readOnlyHint`/`idempotentHint`/`destructiveHint`).
 3. Return a Pydantic model from `models.py` for structured output.
-4. Key-gated tools: take `ctx: Context`, call `require_key(ctx, settings, store)`,
-   and return `unauthenticated_result(settings)` when it's `None`. Tag them
-   `bakery_cloud`. Keep `GATED_TOOLS` in `auth.py` in sync.
+4. Key-gated tools: make them `async def`, take `ctx: Context`, `await
+   resolve_api_key(ctx, settings)`, and return `unauthenticated_result(settings)`
+   when it's `None`. Tag them `bakery_cloud`. Keep `GATED_TOOLS` in `auth.py`
+   in sync.
 5. Add a test in `tests/` using the in-memory client.
 
 ## Conventions

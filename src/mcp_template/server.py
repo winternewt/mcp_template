@@ -4,7 +4,8 @@ The hybrid registration pattern lives in ``build_server``:
 
 * ``register_essentials`` — always (the tools present in every mode).
 * ``register_auth``       — always (the per-session ``authenticate`` tool).
-* ``register_bakery_cloud`` — always listed, auth enforced per call.
+* ``register_bakery_cloud`` — auth enforced per call; listed by default, or
+  hidden until a session authenticates with ``CAKE_HIDE_GATED_UNTIL_AUTH``.
 * ``register_extended``   — OPTIONAL; only when mode == "extended".
 
 The server NEVER raises at startup for a missing key (see auth.py).
@@ -19,7 +20,7 @@ import typer
 from fastmcp import FastMCP
 
 from mcp_template import __version__
-from mcp_template.auth import SessionKeyStore, register_auth
+from mcp_template.auth import hide_gated_tools, register_auth
 from mcp_template.logging_setup import get_logger, setup_logging
 from mcp_template.settings import Mode, Settings
 from mcp_template.tools.bakery_cloud import register_bakery_cloud
@@ -49,10 +50,11 @@ def build_server(mode: Mode | None = None, settings: Settings | None = None) -> 
         ),
     )
 
-    store = SessionKeyStore()
     register_essentials(mcp, settings)
-    register_auth(mcp, settings, store)
-    register_bakery_cloud(mcp, settings, store)
+    register_auth(mcp, settings)
+    register_bakery_cloud(mcp, settings)
+    if settings.hide_gated_until_auth:
+        hide_gated_tools(mcp)
     # Optional mode axis — delete these two lines (and tools/extended.py) to drop it.
     if resolved_mode == "extended":
         register_extended(mcp, settings)

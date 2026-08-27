@@ -1,10 +1,12 @@
 """KEY-GATED — "Bakery Cloud" tools that require an API key.
 
-These stand in for a real remote service. They are ALWAYS listed (so the
-multi-user HTTP path is safe and discoverable) and enforce auth PER CALL via
+These stand in for a real remote service. They are listed by default (so the
+multi-user HTTP path is discoverable) and enforce auth PER CALL via
 ``resolve_api_key``. If no key is resolvable for the current request, they
 return a friendly ``OpResult`` instead of raising — never a global state flip,
-so one client can't ride another client's credential.
+so one client can't ride another client's credential. Listing them can be turned
+off per session with ``CAKE_HIDE_GATED_UNTIL_AUTH=true``; the per-call check
+below is the gate either way.
 """
 
 from __future__ import annotations
@@ -14,19 +16,12 @@ import uuid
 from fastmcp import Context, FastMCP
 from mcp.types import ToolAnnotations
 
-from mcp_template.auth import (
-    GATED_TAG,
-    SessionKeyStore,
-    require_key,
-    unauthenticated_result,
-)
+from mcp_template.auth import GATED_TAG, resolve_api_key, unauthenticated_result
 from mcp_template.models import OpResult
 from mcp_template.settings import Settings
 
 
-def register_bakery_cloud(
-    mcp: FastMCP, settings: Settings, store: SessionKeyStore
-) -> None:
+def register_bakery_cloud(mcp: FastMCP, settings: Settings) -> None:
     """Register the key-gated Bakery Cloud tools (tag: bakery_cloud)."""
 
     @mcp.tool(
@@ -37,9 +32,9 @@ def register_bakery_cloud(
             openWorldHint=True,
         ),
     )
-    def order_custom_cake(recipe: str, message: str, ctx: Context) -> OpResult:
+    async def order_custom_cake(recipe: str, message: str, ctx: Context) -> OpResult:
         """Place a custom cake order with the Bakery Cloud (requires an API key)."""
-        key = require_key(ctx, settings, store)
+        key = await resolve_api_key(ctx, settings)
         if key is None:
             return unauthenticated_result(settings)
         order_id = f"order_{uuid.uuid4().hex[:10]}"
@@ -57,9 +52,9 @@ def register_bakery_cloud(
             openWorldHint=True,
         ),
     )
-    def delivery_status(order_id: str, ctx: Context) -> OpResult:
+    async def delivery_status(order_id: str, ctx: Context) -> OpResult:
         """Check the delivery status of a Bakery Cloud order (requires an API key)."""
-        key = require_key(ctx, settings, store)
+        key = await resolve_api_key(ctx, settings)
         if key is None:
             return unauthenticated_result(settings)
         return OpResult(

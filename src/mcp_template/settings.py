@@ -29,6 +29,11 @@ class Settings(BaseSettings):
     api_key: str | None = None
     api_key_header: str = "X-Cake-Api-Key"
 
+    # Hide the key-gated tools from a session until it calls `authenticate`.
+    # Off by default: listed-but-refusing keeps them discoverable by an agent
+    # that does not have a key yet. See auth.py:hide_gated_tools.
+    hide_gated_until_auth: bool = False
+
     # Tool surface (OPTIONAL pattern). "essentials" keeps the default tool count
     # small to avoid polluting an agent's context; "extended" adds the opt-in
     # tools in tools/extended.py. Drop both if your server has one surface.
