@@ -35,7 +35,7 @@ uv sync
 uv run pytest                      # 14 tests, all in-memory
 uv run mcp-template stdio          # run over stdio
 uv run mcp-template http           # run over HTTP (default :3011)
-uv run mcp-template stdio --mode extended   # expose the full tool surface
+uv run mcp-template stdio --mode extended   # add the opt-in tools
 uv run fastmcp dev fastmcp.json    # MCP Inspector
 ```
 
