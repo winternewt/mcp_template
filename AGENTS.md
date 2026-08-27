@@ -90,6 +90,8 @@ LAST in `build_server` — a transform indexes what is registered when it runs.
 
 1. Pick the tier: essentials (always, the default choice), extended (opt-in —
    only if the tool is too niche for the default surface), or key-gated.
+   Extended tools must be tagged `extended` AND listed in `EXTENDED_TOOLS`
+   (`tools/extended.py`), which is what `set_mode` reports back to the caller.
 2. Add a function inside the matching `register_*` function with type hints, a
    docstring (becomes the description), and `ToolAnnotations`
    (`readOnlyHint`/`idempotentHint`/`destructiveHint`).

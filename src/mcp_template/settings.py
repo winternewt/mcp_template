@@ -35,9 +35,11 @@ class Settings(BaseSettings):
     # that does not have a key yet. See auth.py:hide_gated_tools.
     hide_gated_until_auth: bool = False
 
-    # Tool surface (OPTIONAL pattern). "essentials" keeps the default tool count
-    # small to avoid polluting an agent's context; "extended" adds the opt-in
-    # tools in tools/extended.py. Drop both if your server has one surface.
+    # STARTING tool surface (OPTIONAL pattern). "essentials" keeps the default
+    # tool count small to avoid polluting an agent's context; "extended" starts
+    # with the opt-in tools in tools/extended.py revealed. Either way a session
+    # switches its own surface at runtime with the `set_mode` tool — this only
+    # picks where it begins. Drop the axis if your server has one surface.
     mode: Mode = "essentials"
 
     # Tool discovery (OPTIONAL pattern). "off" lists every registered tool;
