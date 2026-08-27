@@ -26,8 +26,8 @@ async def test_off_by_default(essentials_client):
 
 async def test_regex_search_replaces_the_listing(make_client):
     async with make_client(settings=Settings(tool_search="regex")) as client:
-        # Only the two synthetic tools, plus the pinned `authenticate`.
-        assert await _names(client) == SYNTHETIC | {"authenticate"}
+        # Only the two synthetic tools, plus the pinned control plane.
+        assert await _names(client) == SYNTHETIC | {"authenticate", "set_mode"}
         assert "list_recipes" in await _search(client, pattern="recipe")
 
 

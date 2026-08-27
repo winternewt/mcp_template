@@ -40,9 +40,13 @@ from mcp_template.settings import Settings
 
 log = get_logger()
 
-# Tools pinned into the listing even when search is on. `authenticate` is here
-# because it is the way in: a client that cannot see it cannot unlock anything.
-ALWAYS_VISIBLE = ["authenticate"]
+# Tools pinned into the listing even when search is on: the control plane, which
+# has to be discoverable without a search. `authenticate` is the way in — a
+# client that cannot see it cannot unlock anything — and `set_mode` is the only
+# hint that an extended surface exists at all, since tools hidden by the mode
+# axis are invisible to search too. (Drop `set_mode` here if you delete the mode
+# axis; an unmatched name is simply ignored.)
+ALWAYS_VISIBLE = ["authenticate", "set_mode"]
 
 
 def apply_tool_search(mcp: FastMCP, settings: Settings) -> None:

@@ -42,14 +42,21 @@ uv run fastmcp dev fastmcp.json    # MCP Inspector (interactive)
 
 ## The two gating axes (the core patterns)
 
-1. **Mode (essentials vs extended)** — controls which tools *exist*.
+1. **Mode (essentials vs extended)** — controls which tools a session *sees*.
    **This axis is OPTIONAL** — it ships with a single extended tool
    (`scale_recipe`) to demonstrate the shape. Drop it (delete
-   `tools/extended.py`, its `register_extended` call, `mode` in `settings.py`,
-   and the `--mode` option) if your server has one surface.
-   - Essentials (`tools/recipes.py`) are registered in **every** mode.
-   - Extended (`tools/extended.py`) are registered **only** when
-     `mode == "extended"` (set via `CAKE_MODE` or `--mode`).
+   `tools/extended.py`, its `register_extended`/`register_mode_switch` calls,
+   `mode` in `settings.py`, and the `--mode` option) if your server has one
+   surface.
+   - Essentials (`tools/recipes.py`) are registered and visible in every mode.
+   - Extended (`tools/extended.py`) are **always registered**, tagged
+     `extended`, and hidden at startup unless `mode == "extended"` (`CAKE_MODE`
+     / `--mode`).
+   - `mode` therefore picks the STARTING surface only. The `set_mode` tool flips
+     the calling session at runtime — `ctx.enable_components(tags={"extended"})`
+     / `disable_components` — with no restart and no effect on other clients.
+     Registering the tools unconditionally is what makes that possible; do not
+     "optimize" it back into a startup-time `if`.
    - Why: a smaller default tool list = less context pollution for the agent.
    - Keep extended small: prefer essentials unless a tool is genuinely niche.
 2. **Auth (per session)** — controls whether key-gated tools *work*.

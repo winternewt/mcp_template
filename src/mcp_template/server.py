@@ -6,7 +6,8 @@ The hybrid registration pattern lives in ``build_server``:
 * ``register_auth``       — always (the per-session ``authenticate`` tool).
 * ``register_bakery_cloud`` — auth enforced per call; listed by default, or
   hidden until a session authenticates with ``CAKE_HIDE_GATED_UNTIL_AUTH``.
-* ``register_extended``   — OPTIONAL; only when mode == "extended".
+* ``register_extended``   — OPTIONAL; always registered, hidden unless
+  mode == "extended", and switchable per session via the ``set_mode`` tool.
 * ``apply_tool_search``   — OPTIONAL; collapses the listing into a search
   interface when ``CAKE_TOOL_SEARCH`` / ``--tool-search`` is regex or bm25.
 
@@ -27,7 +28,11 @@ from mcp_template.logging_setup import get_logger, setup_logging
 from mcp_template.settings import Mode, Settings, ToolSearch
 from mcp_template.tool_search import apply_tool_search
 from mcp_template.tools.bakery_cloud import register_bakery_cloud
-from mcp_template.tools.extended import register_extended
+from mcp_template.tools.extended import (
+    hide_extended_tools,
+    register_extended,
+    register_mode_switch,
+)
 from mcp_template.tools.recipes import register_essentials
 
 log = get_logger()
@@ -64,9 +69,13 @@ def build_server(
     register_bakery_cloud(mcp, settings)
     if settings.hide_gated_until_auth:
         hide_gated_tools(mcp)
-    # Optional mode axis — delete these two lines (and tools/extended.py) to drop it.
-    if resolved_mode == "extended":
-        register_extended(mcp, settings)
+    # Optional mode axis — delete this block (and tools/extended.py) to drop it.
+    # The tools are always registered; `mode` only picks the STARTING surface,
+    # so a session can flip its own with `set_mode` without a restart.
+    register_extended(mcp, settings)
+    register_mode_switch(mcp, settings)
+    if resolved_mode == "essentials":
+        hide_extended_tools(mcp)
     # Last: a search transform indexes whatever is registered when it runs.
     apply_tool_search(mcp, settings)
 

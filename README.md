@@ -14,9 +14,11 @@ keep the structure.
 
 - **uv** packaging with the `uv_build` backend.
 - **Hybrid tool registration with modes** (optional) — an `essentials` surface
-  that's always on, plus `extended` tools registered on start. Keeps the default
-  tool list small to avoid polluting an agent's context. One demo tool ships in
-  the extended tier; delete the axis entirely if your server has one surface.
+  that's always on, plus an `extended` tier a session opts into **at runtime**
+  via the `set_mode` tool (no restart, and scoped to that one client). Keeps the
+  default tool list small to avoid polluting an agent's context. One demo tool
+  ships in the extended tier; delete the axis entirely if your server has one
+  surface.
 - **Boot-safe runtime auth** — the server never requires a key to start. Key-gated
   tools resolve credentials **per request / per session** (multi-user safe), via
   an `authenticate` tool, an HTTP header, or env. Session keys live in FastMCP's
@@ -36,7 +38,7 @@ keep the structure.
 
 ```bash
 uv sync
-uv run pytest                      # 24 tests, all in-memory
+uv run pytest                      # 28 tests, all in-memory
 uv run mcp-template stdio          # run over stdio
 uv run mcp-template http           # run over HTTP (default :3011)
 uv run mcp-template stdio --mode extended   # add the opt-in tools
@@ -54,6 +56,7 @@ The server **boots with no environment configured.**
 | `get_recipe` | essentials | no | read-only |
 | `bake_cake` | essentials | no | real background task (`task=True`), streams progress |
 | `authenticate` | always | — | unlocks gated tools for *this session* |
+| `set_mode` | always | — | switches *this session* between the two surfaces |
 | `scale_recipe` | extended | no | `--mode extended` |
 | `order_custom_cake` | gated | yes | needs an API key (demo: `cake_*`) |
 | `delivery_status` | gated | yes | needs an API key |
@@ -65,16 +68,32 @@ Plus a resource (`resource://cakes/pantry`) and a prompt (`bake_a_cake`).
 
 ## Modes (optional pattern)
 
-`CAKE_MODE` (env) or `--mode` (CLI), default `essentials`:
+`CAKE_MODE` (env) or `--mode` (CLI), default `essentials`, picks the **starting**
+surface:
 
 - `essentials` — minimal, casual surface (low context cost).
 - `extended` — adds the opt-in tools in `tools/extended.py`.
 
+Startup is not the last word. Any session can switch its own surface mid-
+connection with the **`set_mode`** tool:
+
+```
+set_mode(mode="extended")    # extended tools appear for THIS client
+set_mode(mode="essentials")  # ...and can be shed again to shrink the context
+```
+
+That matters most locally, where a stdio server's mode was fixed by whatever the
+client's launch config said and changing it meant editing `.mcp.json` and
+restarting. The extended tools are always registered; `CAKE_MODE` just decides
+whether they start hidden. Switching calls the session-scoped
+`ctx.enable_components`/`disable_components`, so other clients are unaffected and
+the caller gets a `tools/list_changed` notification.
+
 Exactly one tool (`scale_recipe`) sits in the extended tier — it is there to
 show the shape, not to be a bucket to fill. Keep the split only if some of your
 tools are genuinely too niche for the default surface; otherwise delete
-`tools/extended.py`, its `register_extended` call in `server.py`, the `mode`
-setting, and the `--mode` CLI option.
+`tools/extended.py`, its `register_extended`/`register_mode_switch` calls in
+`server.py`, the `mode` setting, and the `--mode` CLI option.
 
 ## Tool search (optional pattern)
 
@@ -88,8 +107,10 @@ setting, and the `--mode` CLI option.
 - `bm25` — same shape, Okapi BM25 relevance ranking. Better for natural
   language. `CAKE_TOOL_SEARCH_MAX_RESULTS` caps the hits (default 5).
 
-`authenticate` is pinned into the listing (`ALWAYS_VISIBLE` in `tool_search.py`)
-— a client that cannot see it cannot unlock anything.
+`authenticate` and `set_mode` stay pinned into the listing (`ALWAYS_VISIBLE` in
+`tool_search.py`): a client that cannot see `authenticate` cannot unlock
+anything, and `set_mode` is the only hint that an extended surface exists —
+tools the mode axis hides are invisible to search as well.
 
 Three things to know before enabling it:
 
@@ -186,7 +207,7 @@ src/mcp_template/
   logging_setup.py stdlib logging -> stderr
   tools/
     recipes.py       essentials (always)
-    extended.py      extended-only (mode=extended) — optional pattern
+    extended.py      extended tier + set_mode switch — optional pattern
     bakery_cloud.py  key-gated (tag: bakery_cloud)
     data.py          in-memory recipe fixtures
 tests/             in-memory client tests

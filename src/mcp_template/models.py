@@ -8,6 +8,8 @@ from __future__ import annotations
 
 from pydantic import BaseModel, Field
 
+from mcp_template.settings import Mode
+
 
 class Recipe(BaseModel):
     """A cake recipe."""
@@ -39,6 +41,17 @@ class AuthResult(BaseModel):
     unlocked_tools: list[str] = Field(
         default_factory=list,
         description="Gated tools now usable in THIS session.",
+    )
+    message: str = Field(description="Human-readable summary.")
+
+
+class ModeResult(BaseModel):
+    """Result of a set_mode() call (scoped to the calling session)."""
+
+    mode: Mode = Field(description="The surface now in effect for THIS session.")
+    extended_tools: list[str] = Field(
+        default_factory=list,
+        description="Extended tools, listed when the mode is 'extended'.",
     )
     message: str = Field(description="Human-readable summary.")
 
