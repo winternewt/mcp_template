@@ -40,10 +40,15 @@ uv run fastmcp dev fastmcp.json    # MCP Inspector (interactive)
 ## The two gating axes (the core patterns)
 
 1. **Mode (essentials vs extended)** — controls which tools *exist*.
+   **This axis is OPTIONAL** — it ships with a single extended tool
+   (`scale_recipe`) to demonstrate the shape. Drop it (delete
+   `tools/extended.py`, its `register_extended` call, `mode` in `settings.py`,
+   and the `--mode` option) if your server has one surface.
    - Essentials (`tools/recipes.py`) are registered in **every** mode.
    - Extended (`tools/extended.py`) are registered **only** when
      `mode == "extended"` (set via `CAKE_MODE` or `--mode`).
    - Why: a smaller default tool list = less context pollution for the agent.
+   - Keep extended small: prefer essentials unless a tool is genuinely niche.
 2. **Auth (per session)** — controls whether key-gated tools *work*.
    - Gated tools (`tools/bakery_cloud.py`, tag `bakery_cloud`) are always listed
      but enforce a key **per call** via `resolve_api_key`.
@@ -57,7 +62,8 @@ uv run fastmcp dev fastmcp.json    # MCP Inspector (interactive)
 
 ## How to add a tool
 
-1. Pick the tier: essentials (always), extended (opt-in), or key-gated.
+1. Pick the tier: essentials (always, the default choice), extended (opt-in —
+   only if the tool is too niche for the default surface), or key-gated.
 2. Add a function inside the matching `register_*` function with type hints, a
    docstring (becomes the description), and `ToolAnnotations`
    (`readOnlyHint`/`idempotentHint`/`destructiveHint`).
@@ -69,7 +75,8 @@ uv run fastmcp dev fastmcp.json    # MCP Inspector (interactive)
 
 ## Conventions
 
-- Keep the **essentials** surface small and obvious.
+- Keep the **essentials** surface small and obvious, and the **extended** one
+  smaller still (one tool today — it exists to show the pattern).
 - Tools should **return structured `OpResult`/models on failure**, not raise,
   unless the input is malformed (then `ToolError` is fine).
 - Server-side logs use stdlib `logging` and **must** go to stderr

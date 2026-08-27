@@ -29,7 +29,7 @@ class BakeResult(BaseModel):
     minutes: int = Field(description="Total minutes the bake took.")
     temp_c: int = Field(description="Oven temperature actually used (may be clamped).")
     message: str = Field(description="Human-readable summary.")
-    bake_id: str = Field(description="Identifier usable with continue_bake.")
+    bake_id: str = Field(description="Identifier for this bake.")
 
 
 class AuthResult(BaseModel):

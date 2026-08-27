@@ -13,9 +13,10 @@ keep the structure.
 ## Highlights
 
 - **uv** packaging with the `uv_build` backend.
-- **Hybrid tool registration with modes** — an `essentials` surface that's always
-  on, plus `extended` tools registered on start. Keeps the default tool list
-  small to avoid polluting an agent's context.
+- **Hybrid tool registration with modes** (optional) — an `essentials` surface
+  that's always on, plus `extended` tools registered on start. Keeps the default
+  tool list small to avoid polluting an agent's context. One demo tool ships in
+  the extended tier; delete the axis entirely if your server has one surface.
 - **Boot-safe runtime auth** — the server never requires a key to start. Key-gated
   tools resolve credentials **per request / per session** (multi-user safe), via
   an `authenticate` tool, an HTTP header, Smithery config, or env.
@@ -49,19 +50,23 @@ The server **boots with no environment configured.**
 | `bake_cake` | essentials | no | real background task (`task=True`), streams progress |
 | `authenticate` | always | — | unlocks gated tools for *this session* |
 | `scale_recipe` | extended | no | `--mode extended` |
-| `suggest_pairings` | extended | no | `--mode extended` |
-| `continue_bake` | extended | no | `--mode extended` |
 | `order_custom_cake` | gated | yes | needs an API key (demo: `cake_*`) |
 | `delivery_status` | gated | yes | needs an API key |
 
 Plus a resource (`resource://cakes/pantry`) and a prompt (`bake_a_cake`).
 
-## Modes
+## Modes (optional pattern)
 
 `CAKE_MODE` (env) or `--mode` (CLI), default `essentials`:
 
 - `essentials` — minimal, casual surface (low context cost).
-- `extended` — everything.
+- `extended` — adds the opt-in tools in `tools/extended.py`.
+
+Exactly one tool (`scale_recipe`) sits in the extended tier — it is there to
+show the shape, not to be a bucket to fill. Keep the split only if some of your
+tools are genuinely too niche for the default surface; otherwise delete
+`tools/extended.py`, its `register_extended` call in `server.py`, the `mode`
+setting, and the `--mode` CLI option.
 
 ## Auth model (read this)
 
@@ -122,7 +127,7 @@ src/mcp_template/
   logging_setup.py stdlib logging -> stderr
   tools/
     recipes.py       essentials (always)
-    extended.py      extended-only (mode=extended)
+    extended.py      extended-only (mode=extended) — optional pattern
     bakery_cloud.py  key-gated (tag: bakery_cloud)
     data.py          in-memory recipe fixtures
 tests/             in-memory client tests

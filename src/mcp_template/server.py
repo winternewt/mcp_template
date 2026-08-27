@@ -5,7 +5,7 @@ The hybrid registration pattern lives in ``build_server``:
 * ``register_essentials`` — always (the tools present in every mode).
 * ``register_auth``       — always (the per-session ``authenticate`` tool).
 * ``register_bakery_cloud`` — always listed, auth enforced per call.
-* ``register_extended``   — ONLY when mode == "extended" (registered on start).
+* ``register_extended``   — OPTIONAL; only when mode == "extended".
 
 The server NEVER raises at startup for a missing key (see auth.py).
 """
@@ -53,6 +53,7 @@ def build_server(mode: Mode | None = None, settings: Settings | None = None) -> 
     register_essentials(mcp, settings)
     register_auth(mcp, settings, store)
     register_bakery_cloud(mcp, settings, store)
+    # Optional mode axis — delete these two lines (and tools/extended.py) to drop it.
     if resolved_mode == "extended":
         register_extended(mcp, settings)
 

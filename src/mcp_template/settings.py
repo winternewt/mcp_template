@@ -28,8 +28,9 @@ class Settings(BaseSettings):
     api_key: str | None = None
     api_key_header: str = "X-Cake-Api-Key"
 
-    # Tool surface. "essentials" keeps the default tool count small to avoid
-    # polluting an agent's context; "extended" exposes the full surface.
+    # Tool surface (OPTIONAL pattern). "essentials" keeps the default tool count
+    # small to avoid polluting an agent's context; "extended" adds the opt-in
+    # tools in tools/extended.py. Drop both if your server has one surface.
     mode: Mode = "essentials"
 
     # Transport / network (used by the CLI; overridable per command).
