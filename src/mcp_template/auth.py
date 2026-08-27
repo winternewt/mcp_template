@@ -17,6 +17,9 @@ Design goals (multi-user safe):
 Anti-pattern (documented, off by default): ``mcp.enable(tags=...)`` to "unlock"
 gated tools is SERVER-GLOBAL — it would expose tools to every connected client.
 Safe only for single-tenant stdio. See ``register_stdio_only_unlock`` below.
+(FastMCP does offer a multi-user-safe equivalent — ``ctx.enable_components(tags=...)``
+applies to the calling session only. This template still *lists* gated tools and
+enforces per call, so an agent can discover them before it has a key.)
 """
 
 from __future__ import annotations
@@ -151,7 +154,8 @@ def register_stdio_only_unlock(mcp: FastMCP, store: SessionKeyStore) -> None:
     successful ``authenticate`` (emitting ``tools/list_changed``). Because
     ``mcp.enable`` is SERVER-GLOBAL, enabling for one client exposes the tools
     to ALL connected clients — so this is appropriate ONLY for single-tenant
-    stdio. Do NOT use under multi-user HTTP. Not wired up by default.
+    stdio. Do NOT use under multi-user HTTP; there, use the session-scoped
+    ``ctx.enable_components(tags={GATED_TAG})`` instead. Not wired up by default.
     """
     mcp.disable(tags={GATED_TAG})
     # A real implementation would wrap `authenticate` to call

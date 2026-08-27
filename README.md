@@ -103,7 +103,10 @@ All `CAKE_*` env vars are optional (see `.env.example` and `settings.py`):
 ## Deployment
 
 - **Docker**: `docker build -t cake-mcp . && docker run -p 3011:3011 cake-mcp`
-  (defaults to HTTP).
+  (defaults to HTTP). For a publicly reachable HTTP deployment, opt into
+  FastMCP's DNS-rebinding guard: `FASTMCP_HTTP_HOST_ORIGIN_PROTECTION=true` plus
+  `FASTMCP_HTTP_ALLOWED_HOSTS` / `FASTMCP_HTTP_ALLOWED_ORIGINS` (off by default
+  so local runs and reverse proxies keep working).
 - **Smithery**: `uv sync --extra smithery`; entrypoint in `pyproject.toml`
   `[tool.smithery]` + `smithery.yaml`.
 - **Declarative**: `fastmcp.json` drives `fastmcp run` / `fastmcp dev`.

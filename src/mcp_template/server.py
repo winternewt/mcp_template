@@ -40,7 +40,8 @@ def build_server(mode: Mode | None = None, settings: Settings | None = None) -> 
     setup_logging(settings)
 
     mcp = FastMCP(
-        name=f"Cake MCP Template v{__version__}",
+        name="Cake MCP Template",
+        version=__version__,
         instructions=(
             "A cake-themed FastMCP template. Essentials (recipes + baking) are "
             "always available; run in 'extended' mode for more tools. Bakery "

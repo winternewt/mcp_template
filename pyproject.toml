@@ -12,7 +12,7 @@ dependencies = [
     # `tasks` extra enables real MCP background tasks (@mcp.tool(task=True)).
     # Default backend is in-memory (memory://) — zero config, no Redis needed.
     # Set FASTMCP_DOCKET_URL=redis://... only for distributed/persistent tasks.
-    "fastmcp[tasks]>=3.4.2",
+    "fastmcp[tasks]>=3.4.6",
     "pydantic>=2",
     "pydantic-settings>=2",
     "typer>=0.16",
