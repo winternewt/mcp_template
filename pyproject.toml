@@ -19,10 +19,6 @@ dependencies = [
     "anyio>=4",
 ]
 
-[project.optional-dependencies]
-# Optional cloud deployment glue. `uv sync --extra smithery` to enable.
-smithery = ["smithery>=0.4.2"]
-
 [project.scripts]
 # Primary entrypoint. Subcommands: main | stdio | http | sse  (run `mcp-template --help`).
 mcp-template = "mcp_template.server:cli_app"
@@ -30,11 +26,6 @@ mcp-template = "mcp_template.server:cli_app"
 [build-system]
 requires = ["uv_build>=0.8.15,<0.9.0"]
 build-backend = "uv_build"
-
-[tool.smithery]
-# Optional: Smithery cloud deployment. Function returns a fresh FastMCP server.
-server = "mcp_template.server:start_mcp_smithery"
-log_level = "warning"
 
 [dependency-groups]
 dev = [

@@ -32,7 +32,7 @@ log = get_logger()
 def build_server(mode: Mode | None = None, settings: Settings | None = None) -> FastMCP:
     """Construct a fresh, fully-wired FastMCP server.
 
-    A factory (not a singleton) so each Smithery session / test gets an isolated
+    A factory (not a singleton) so each test / embedding gets an isolated
     instance. Pass ``mode`` to override ``settings.mode``.
     """
     settings = settings or Settings()
@@ -61,7 +61,7 @@ def build_server(mode: Mode | None = None, settings: Settings | None = None) -> 
     return mcp
 
 
-# Module-level instance for `fastmcp run` / `fastmcp dev` / Smithery discovery.
+# Module-level instance discovered by `fastmcp run` / `fastmcp dev`.
 # Safe to import: no key required, no network calls.
 mcp = build_server()
 
@@ -173,35 +173,6 @@ def sse(
 def cli_app() -> None:
     """Console-script entrypoint (see [project.scripts])."""
     app()
-
-
-# --------------------------------------------------------------------------- #
-# Optional Smithery cloud deployment (guarded; needs the `smithery` extra).
-# Note: NO boot-time key requirement. The Smithery-injected per-request config
-# key is consumed by resolve_api_key at call time, not stored globally here.
-# --------------------------------------------------------------------------- #
-def _smithery_unavailable(ctx):  # pragma: no cover - only when extra missing
-    raise RuntimeError(
-        "Smithery support requires the 'smithery' extra: uv sync --extra smithery"
-    )
-
-
-try:
-    from pydantic import BaseModel, Field
-    from smithery.decorators import smithery  # type: ignore[import-not-found]
-
-    class SmitheryConfigSchema(BaseModel):
-        api_key: str | None = Field(
-            default=None, description="Optional Bakery Cloud API key."
-        )
-
-    @smithery.server(config_schema=SmitheryConfigSchema)
-    def start_mcp_smithery(ctx):  # pragma: no cover - run by Smithery runtime
-        """Smithery entrypoint: return a fresh server (key resolved per request)."""
-        return build_server()
-
-except ImportError:  # pragma: no cover - smithery extra not installed
-    start_mcp_smithery = _smithery_unavailable
 
 
 if __name__ == "__main__":

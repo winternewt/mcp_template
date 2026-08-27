@@ -1,7 +1,8 @@
 """Typed configuration for the MCP server.
 
 Everything has a safe default, so the server boots with no environment set
-(important for Smithery's immutable-server model and for casual local users).
+(important for hosted deployments that start the process before any config
+exists, and for casual local users).
 Values are read from ``CAKE_*`` environment variables and an optional ``.env``.
 """
 

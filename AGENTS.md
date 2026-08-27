@@ -28,7 +28,7 @@ uv run fastmcp dev fastmcp.json    # MCP Inspector (interactive)
 ## Architecture (read before editing)
 
 - `src/mcp_template/server.py` — `build_server(mode, settings)` factory wires
-  everything; module-level `mcp` is the instance `fastmcp`/Smithery discover.
+  everything; module-level `mcp` is the instance `fastmcp run`/`dev` discover.
   Typer CLI + graceful shutdown live here too.
 - `src/mcp_template/settings.py` — `pydantic-settings`; all fields default, so
   the server **never** requires env at boot.
@@ -52,8 +52,8 @@ uv run fastmcp dev fastmcp.json    # MCP Inspector (interactive)
 2. **Auth (per session)** — controls whether key-gated tools *work*.
    - Gated tools (`tools/bakery_cloud.py`, tag `bakery_cloud`) are always listed
      but enforce a key **per call** via `resolve_api_key`.
-   - Key precedence: `X-Cake-Api-Key` header → Smithery session config →
-     per-session store (set by the `authenticate` tool) → `CAKE_API_KEY` env.
+   - Key precedence: `X-Cake-Api-Key` header → per-session store (set by the
+     `authenticate` tool) → `CAKE_API_KEY` env.
    - No key? The tool returns a friendly `OpResult(success=False)`, never raises.
    - **Never** store a key in server-global state, and **never** use
      `mcp.enable()`/`disable()` to gate per-user on multi-tenant HTTP — it is
@@ -92,11 +92,6 @@ backend is **in-memory** (`memory://`) — zero config, no Redis, embedded worke
 For distributed/persistent tasks set `FASTMCP_DOCKET_URL=redis://...`. Add
 `task=True` to any tool to make it a background task. `await client.call_tool(...)`
 transparently submits, polls, and returns the final result.
-
-## Optional extras
-
-- **Smithery deploy**: `uv sync --extra smithery` (see `pyproject.toml`
-  `[tool.smithery]` and `smithery.yaml`).
 
 ## Renaming the template
 

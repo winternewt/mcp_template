@@ -19,14 +19,14 @@ keep the structure.
   the extended tier; delete the axis entirely if your server has one surface.
 - **Boot-safe runtime auth** — the server never requires a key to start. Key-gated
   tools resolve credentials **per request / per session** (multi-user safe), via
-  an `authenticate` tool, an HTTP header, Smithery config, or env.
+  an `authenticate` tool, an HTTP header, or env.
 - **Real background tasks** out of the box — `@mcp.tool(task=True)` with FastMCP's
   in-memory backend (no Redis); `FASTMCP_DOCKET_URL` switches to Redis for scale.
 - **Structured I/O** via Pydantic models + tool annotations.
 - **In-memory test harness** (`Client(transport=server)`) — fast, deterministic,
   no network.
 - **Pre-wired client configs** for Claude Code, Cursor, and VS Code.
-- Optional **Docker** and **Smithery** deployment.
+- Optional **Docker** deployment.
 
 ## Quickstart
 
@@ -74,9 +74,8 @@ The server **never** raises at startup for a missing key. Key-gated tools resolv
 a key **per request**, in this order:
 
 1. `X-Cake-Api-Key` HTTP header (multi-user safe)
-2. Smithery-injected session config
-3. per-session key set via the `authenticate` tool
-4. `CAKE_API_KEY` env (single-tenant / local default)
+2. per-session key set via the `authenticate` tool
+3. `CAKE_API_KEY` env (single-tenant / local default)
 
 If none resolve, gated tools return a friendly message (no exception). A key set
 via `authenticate` is scoped to the caller's own session, so it never leaks
@@ -112,15 +111,13 @@ All `CAKE_*` env vars are optional (see `.env.example` and `settings.py`):
   FastMCP's DNS-rebinding guard: `FASTMCP_HTTP_HOST_ORIGIN_PROTECTION=true` plus
   `FASTMCP_HTTP_ALLOWED_HOSTS` / `FASTMCP_HTTP_ALLOWED_ORIGINS` (off by default
   so local runs and reverse proxies keep working).
-- **Smithery**: `uv sync --extra smithery`; entrypoint in `pyproject.toml`
-  `[tool.smithery]` + `smithery.yaml`.
 - **Declarative**: `fastmcp.json` drives `fastmcp run` / `fastmcp dev`.
 
 ## Project layout
 
 ```
 src/mcp_template/
-  server.py        build_server(), CLI, graceful shutdown, Smithery entrypoint
+  server.py        build_server(), CLI, graceful shutdown
   settings.py      pydantic-settings (CAKE_*), safe defaults
   auth.py          per-session/per-request key resolution + authenticate tool
   models.py        Pydantic tool I/O models

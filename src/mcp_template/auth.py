@@ -2,15 +2,14 @@
 
 Design goals (multi-user safe):
 
-* The server ALWAYS boots — a missing key is never a startup error. This is
-  required by Smithery's immutable-server / per-request dependency-injection
-  model, and it is friendly for casual local users.
+* The server ALWAYS boots — a missing key is never a startup error. That keeps
+  it deployable behind hosts that start the process before any config exists,
+  and it is friendly for casual local users.
 * A key is resolved PER REQUEST, never stored in a server-global mutable field.
   Resolution precedence:
     1. per-request HTTP header (``settings.api_key_header``)  -> multi-user safe
-    2. Smithery-injected session config (``ctx.session_config``)
-    3. per-session store keyed by ``ctx.session_id`` (set via ``authenticate``)
-    4. ``CAKE_API_KEY`` env (single-tenant / local default)
+    2. per-session store keyed by ``ctx.session_id`` (set via ``authenticate``)
+    3. ``CAKE_API_KEY`` env (single-tenant / local default)
 * ``authenticate`` writes ONLY into the caller's own session slot, so one HTTP
   client can never read or clobber another client's key.
 
@@ -67,26 +66,11 @@ def _header_key(settings: Settings) -> str | None:
     return request.headers.get(settings.api_key_header)
 
 
-def _smithery_key(ctx: Context | None) -> str | None:
-    """Read a Smithery-injected per-request config key, if present."""
-    cfg = getattr(ctx, "session_config", None)
-    if cfg is None:
-        return None
-    return getattr(cfg, "api_key", None) or (
-        cfg.get("api_key") if isinstance(cfg, dict) else None
-    )
-
-
 def resolve_api_key(
     ctx: Context | None, settings: Settings, store: SessionKeyStore
 ) -> str | None:
     """Resolve the API key for THIS request (see module docstring for order)."""
-    return (
-        _header_key(settings)
-        or _smithery_key(ctx)
-        or store.get(ctx)
-        or settings.api_key
-    )
+    return _header_key(settings) or store.get(ctx) or settings.api_key
 
 
 def _valid(key: str) -> bool:
