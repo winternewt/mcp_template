@@ -34,6 +34,8 @@ uv run fastmcp dev fastmcp.json    # MCP Inspector (interactive)
   the server **never** requires env at boot.
 - `src/mcp_template/auth.py` — per-request API-key resolution, backed by
   FastMCP session state (`ctx.set_state`/`get_state`), plus `authenticate`.
+- `src/mcp_template/tool_search.py` — optional search transform that replaces
+  the tool listing with `search_tools` + `call_tool`.
 - `src/mcp_template/tools/` — tools grouped by tier (see below).
 - `src/mcp_template/models.py` — Pydantic models = typed tool I/O.
 - `tests/` — in-memory `Client(transport=build_server(...))`.
@@ -66,6 +68,16 @@ uv run fastmcp dev fastmcp.json    # MCP Inspector (interactive)
      combines them: disable by tag at startup, reveal per session in
      `authenticate`. Off by default — hidden tools can't be discovered, and a
      call by name gets "Unknown tool" instead of the friendly refusal.
+
+### Third lever: tool search (optional, off)
+
+`CAKE_TOOL_SEARCH=regex|bm25` / `--tool-search` swaps the whole listing for
+`search_tools` + `call_tool` (`tool_search.py`). Where the mode axis prunes the
+catalog by hand, this scales to catalogs no agent should see in full. Notes:
+unlisted tools stay callable but lose client-side output-schema validation
+(`result.data` becomes a dict); `authenticate` is pinned visible; search
+respects auth and visibility, so it composes with the gating above. Apply it
+LAST in `build_server` — a transform indexes what is registered when it runs.
 
 ## How to add a tool
 

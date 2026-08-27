@@ -23,6 +23,9 @@ keep the structure.
   own session state (`ctx.set_state`), not in a hand-rolled dict.
 - **Real background tasks** out of the box — `@mcp.tool(task=True)` with FastMCP's
   in-memory backend (no Redis); `FASTMCP_DOCKET_URL` switches to Redis for scale.
+- **On-demand tool discovery** (optional) — `--tool-search regex|bm25` replaces
+  the whole listing with `search_tools` + `call_tool`, for catalogs too big to
+  put in an agent's context.
 - **Structured I/O** via Pydantic models + tool annotations.
 - **In-memory test harness** (`Client(transport=server)`) — fast, deterministic,
   no network.
@@ -33,10 +36,11 @@ keep the structure.
 
 ```bash
 uv sync
-uv run pytest                      # 18 tests, all in-memory
+uv run pytest                      # 24 tests, all in-memory
 uv run mcp-template stdio          # run over stdio
 uv run mcp-template http           # run over HTTP (default :3011)
 uv run mcp-template stdio --mode extended   # add the opt-in tools
+uv run mcp-template stdio --tool-search bm25  # discover tools by search
 uv run fastmcp dev fastmcp.json    # MCP Inspector
 ```
 
@@ -71,6 +75,35 @@ show the shape, not to be a bucket to fill. Keep the split only if some of your
 tools are genuinely too niche for the default surface; otherwise delete
 `tools/extended.py`, its `register_extended` call in `server.py`, the `mode`
 setting, and the `--mode` CLI option.
+
+## Tool search (optional pattern)
+
+`CAKE_TOOL_SEARCH` (env) or `--tool-search` (CLI), default `off`:
+
+- `off` — every registered tool is listed.
+- `regex` — listing collapses to `search_tools` + `call_tool`; case-insensitive
+  substring match over name, description and parameter docs. Deterministic and
+  blunt: searching `bake` also matches `authenticate`, whose description
+  mentions the *Bakery* Cloud.
+- `bm25` — same shape, Okapi BM25 relevance ranking. Better for natural
+  language. `CAKE_TOOL_SEARCH_MAX_RESULTS` caps the hits (default 5).
+
+`authenticate` is pinned into the listing (`ALWAYS_VISIBLE` in `tool_search.py`)
+— a client that cannot see it cannot unlock anything.
+
+Three things to know before enabling it:
+
+- It is a FastMCP transform, not an MCP protocol feature — clients need to know
+  nothing about it, they just see two tools.
+- Unlisted tools stay callable by name, but a client cannot validate structured
+  output against a schema it never received: FastMCP's client degrades
+  `result.data` from a typed model to a plain dict. Use `call_tool` for typed
+  results.
+- Only tools are replaced; resources and prompts list as usual. Search respects
+  auth and visibility, so it composes with `CAKE_HIDE_GATED_UNTIL_AUTH`.
+
+At this template's size it costs more than it saves — it earns its keep at
+dozens of tools.
 
 ## Auth model (read this)
 
@@ -128,7 +161,8 @@ args = ["run", "mcp-template", "stdio"]
 
 All `CAKE_*` env vars are optional (see `.env.example` and `settings.py`):
 `CAKE_API_KEY`, `CAKE_API_KEY_HEADER`, `CAKE_HIDE_GATED_UNTIL_AUTH`,
-`CAKE_MODE`, `CAKE_TRANSPORT`, `CAKE_HOST`, `CAKE_PORT`, `CAKE_LOG_LEVEL`,
+`CAKE_MODE`, `CAKE_TOOL_SEARCH`, `CAKE_TOOL_SEARCH_MAX_RESULTS`,
+`CAKE_TRANSPORT`, `CAKE_HOST`, `CAKE_PORT`, `CAKE_LOG_LEVEL`,
 `CAKE_OVEN_MAX_TEMP_C`.
 
 ## Deployment
@@ -147,6 +181,7 @@ src/mcp_template/
   server.py        build_server(), CLI, graceful shutdown
   settings.py      pydantic-settings (CAKE_*), safe defaults
   auth.py          per-request key resolution (session state) + authenticate
+  tool_search.py   optional: collapse the listing into search_tools/call_tool
   models.py        Pydantic tool I/O models
   logging_setup.py stdlib logging -> stderr
   tools/

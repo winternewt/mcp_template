@@ -7,6 +7,8 @@ The hybrid registration pattern lives in ``build_server``:
 * ``register_bakery_cloud`` — auth enforced per call; listed by default, or
   hidden until a session authenticates with ``CAKE_HIDE_GATED_UNTIL_AUTH``.
 * ``register_extended``   — OPTIONAL; only when mode == "extended".
+* ``apply_tool_search``   — OPTIONAL; collapses the listing into a search
+  interface when ``CAKE_TOOL_SEARCH`` / ``--tool-search`` is regex or bm25.
 
 The server NEVER raises at startup for a missing key (see auth.py).
 """
@@ -22,7 +24,8 @@ from fastmcp import FastMCP
 from mcp_template import __version__
 from mcp_template.auth import hide_gated_tools, register_auth
 from mcp_template.logging_setup import get_logger, setup_logging
-from mcp_template.settings import Mode, Settings
+from mcp_template.settings import Mode, Settings, ToolSearch
+from mcp_template.tool_search import apply_tool_search
 from mcp_template.tools.bakery_cloud import register_bakery_cloud
 from mcp_template.tools.extended import register_extended
 from mcp_template.tools.recipes import register_essentials
@@ -30,14 +33,20 @@ from mcp_template.tools.recipes import register_essentials
 log = get_logger()
 
 
-def build_server(mode: Mode | None = None, settings: Settings | None = None) -> FastMCP:
+def build_server(
+    mode: Mode | None = None,
+    settings: Settings | None = None,
+    tool_search: ToolSearch | None = None,
+) -> FastMCP:
     """Construct a fresh, fully-wired FastMCP server.
 
     A factory (not a singleton) so each test / embedding gets an isolated
-    instance. Pass ``mode`` to override ``settings.mode``.
+    instance. Pass ``mode`` / ``tool_search`` to override the matching setting.
     """
     settings = settings or Settings()
     resolved_mode: Mode = mode or settings.mode
+    if tool_search is not None:
+        settings = settings.model_copy(update={"tool_search": tool_search})
     setup_logging(settings)
 
     mcp = FastMCP(
@@ -58,8 +67,12 @@ def build_server(mode: Mode | None = None, settings: Settings | None = None) -> 
     # Optional mode axis — delete these two lines (and tools/extended.py) to drop it.
     if resolved_mode == "extended":
         register_extended(mcp, settings)
+    # Last: a search transform indexes whatever is registered when it runs.
+    apply_tool_search(mcp, settings)
 
-    log.info("Server built (mode=%s)", resolved_mode)
+    log.info(
+        "Server built (mode=%s, tool_search=%s)", resolved_mode, settings.tool_search
+    )
     return mcp
 
 
@@ -122,11 +135,24 @@ def run_with_graceful_shutdown(server: FastMCP, **run_kwargs) -> None:
 app = typer.Typer(add_completion=False, help="Cake MCP Template server.")
 
 _MODE_OPT = typer.Option(None, "--mode", help="essentials | extended")
+_SEARCH_OPT = typer.Option(
+    None, "--tool-search", help="off | regex | bm25 (collapse the listing into search)"
+)
 
 
-def _run(transport: str, mode: str | None, host: str | None, port: int | None) -> None:
+def _run(
+    transport: str,
+    mode: str | None,
+    host: str | None,
+    port: int | None,
+    tool_search: str | None = None,
+) -> None:
     settings = Settings()
-    server = build_server(mode=mode, settings=settings)  # type: ignore[arg-type]
+    server = build_server(
+        mode=mode,  # type: ignore[arg-type]
+        settings=settings,
+        tool_search=tool_search,  # type: ignore[arg-type]
+    )
     kwargs: dict = {"transport": transport}
     if transport != "stdio":
         kwargs["host"] = host or settings.host
@@ -140,16 +166,17 @@ def main(
     transport: str = typer.Option(None, help="stdio | http | sse"),
     host: str = typer.Option(None, help="Host to bind (network transports)."),
     port: int = typer.Option(None, help="Port to bind (network transports)."),
+    tool_search: str = _SEARCH_OPT,
 ) -> None:
     """Run the server (transport from --transport or CAKE_TRANSPORT)."""
     settings = Settings()
-    _run(transport or settings.transport, mode, host, port)
+    _run(transport or settings.transport, mode, host, port, tool_search)
 
 
 @app.command()
-def stdio(mode: str = _MODE_OPT) -> None:
+def stdio(mode: str = _MODE_OPT, tool_search: str = _SEARCH_OPT) -> None:
     """Run with the stdio transport (for local MCP clients)."""
-    _run("stdio", mode, None, None)
+    _run("stdio", mode, None, None, tool_search)
 
 
 @app.command()
@@ -157,9 +184,10 @@ def http(
     mode: str = _MODE_OPT,
     host: str = typer.Option(None),
     port: int = typer.Option(None),
+    tool_search: str = _SEARCH_OPT,
 ) -> None:
     """Run with the streamable-HTTP transport."""
-    _run("http", mode, host, port)
+    _run("http", mode, host, port, tool_search)
 
 
 @app.command()
@@ -167,9 +195,10 @@ def sse(
     mode: str = _MODE_OPT,
     host: str = typer.Option(None),
     port: int = typer.Option(None),
+    tool_search: str = _SEARCH_OPT,
 ) -> None:
     """Run with the (legacy) SSE transport."""
-    _run("sse", mode, host, port)
+    _run("sse", mode, host, port, tool_search)
 
 
 def cli_app() -> None:

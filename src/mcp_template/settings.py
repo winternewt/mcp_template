@@ -13,6 +13,7 @@ from typing import Literal
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 Mode = Literal["essentials", "extended"]
+ToolSearch = Literal["off", "regex", "bm25"]
 
 
 class Settings(BaseSettings):
@@ -38,6 +39,12 @@ class Settings(BaseSettings):
     # small to avoid polluting an agent's context; "extended" adds the opt-in
     # tools in tools/extended.py. Drop both if your server has one surface.
     mode: Mode = "essentials"
+
+    # Tool discovery (OPTIONAL pattern). "off" lists every registered tool;
+    # "regex"/"bm25" replace the listing with search_tools + call_tool so an
+    # agent discovers tools on demand. See tool_search.py.
+    tool_search: ToolSearch = "off"
+    tool_search_max_results: int = 5
 
     # Transport / network (used by the CLI; overridable per command).
     transport: str = "stdio"
